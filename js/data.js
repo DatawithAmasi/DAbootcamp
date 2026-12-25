@@ -13,7 +13,7 @@ window.SITE = {
   presenter: "تقديم وبرمجة: م.أماسي",
   presenterLinks: { x: "", linkedin: "", portfolio: "" }, /* حسابات م.أماسي: تُعدَّل أيضًا من الإدارة ← الموقع والنصوص */
   startDate: "2026-11-23",
-  endDate: "2026-12-23",
+  endDate: "2026-12-29",
   sessionDays: [0, 2],
   sessionTime: "",
   sessionHour: 20,
