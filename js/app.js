@@ -1539,7 +1539,7 @@
       ${R.gate && !R.done ? '<div class="rate-need">التقييم مطلوب لفتح الاختبارات والمهام والمحتوى والعملي والتسجيل.</div>' : ""}
       ${R.done ? '<p class="rate-ok">✓ وصل تقييمك، شكرًا لك. يمكنك تعديله هنا متى شئت.</p>' : ""}
       ${R.intro ? `<p class="muted" style="font-size:14px;margin-top:0">${esc(R.intro)}</p>` : ""}
-      <form id="rateF" class="stack">${R.qs.map(q => `<div class="fld rq"><label>${esc(q.t)}</label>${stars(q)}</div>`).join("")}
+      <form id="rateF" class="stack">${R.qs.map(q => `<div class="fld rq"><label>${esc(q.t)}</label>${q.type === "text" ? `<textarea class="rq-text" rows="5" maxlength="1500" data-rq="${esc(q.id)}" aria-label="${esc(q.t)}" placeholder="اكتب إجابتك هنا">${esc(rateSel[q.id] || "")}</textarea>` : stars(q)}</div>`).join("")}
         ${R.comment ? `<div class="fld"><label for="rateC">ملاحظة أو اقتراح (اختياري)</label><textarea id="rateC" rows="3" maxlength="600">${esc((R.mine || {}).comment || "")}</textarea></div>` : ""}
         <div class="err" id="rateE"></div><button class="btn btn-pri" type="submit">${R.done ? "تحديث التقييم" : "إرسال التقييم"}</button></form></div>`;
   }
@@ -1550,10 +1550,11 @@
       $$(".star", b.parentElement).forEach(x => { x.classList.toggle("on", +x.dataset.v <= v); x.setAttribute("aria-checked", +x.dataset.v === v); });
       $(".st-l", b.parentElement).textContent = RATE_LBL[v];
     });
+    $$(".rq-text", f).forEach(t => t.oninput = () => { rateSel[t.dataset.rq] = t.value; });
     f.onsubmit = async e => {
       e.preventDefault();
       const er = $("#rateE"), a = {}; er.textContent = "";
-      for (const q of RATING.qs) { if (!(rateSel[q.id] >= 1)) return (er.textContent = "قيّم كل الأسئلة بالنجوم أولًا"); a[q.id] = rateSel[q.id]; }
+      for (const q of RATING.qs) { if (q.type === "text") { const t = String(rateSel[q.id] || "").trim(); if (!t) return (er.textContent = "أجب عن الأسئلة الكتابية أولًا"); a[q.id] = t; continue; } if (!(rateSel[q.id] >= 1)) return (er.textContent = "قيّم كل الأسئلة بالنجوم أولًا"); a[q.id] = rateSel[q.id]; }
       if (!API()) return (er.textContent = "الإرسال يحتاج ربط السيرفر.");
       const btn = $("button[type=submit]", f); btn.disabled = true;
       let r; try { r = await api("rate", { a, comment: ($("#rateC") || {}).value || "" }); } catch (x) { r = { ok: false }; }
@@ -2045,22 +2046,22 @@
     const live = cfg.on && (!cfg.from || Date.now() >= Date.parse(cfg.from + "T00:00:00+03:00")) && qs.some(q => !q.hide);
     const vis = RATINGS.filter(x => !x.hidden), fmt1 = n => (Math.round(n * 10) / 10).toString();
     const stat = q => { const v = vis.map(x => x.a[q.id]).filter(n => n >= 1 && n <= 5); return { n: v.length, avg: v.length ? v.reduce((t, x) => t + x, 0) / v.length : 0, d: [1, 2, 3, 4, 5].map(k => v.filter(x => x === k).length) }; };
-    const sts = qs.map(q => ({ q, st: stat(q) })), withData = sts.filter(x => x.st.n), overall = withData.length ? withData.reduce((t, x) => t + x.st.avg, 0) / withData.length : 0;
+    const sts = qs.filter(q => q.type !== "text").map(q => ({ q, st: stat(q) })), withData = sts.filter(x => x.st.n), overall = withData.length ? withData.reduce((t, x) => t + x.st.avg, 0) / withData.length : 0;
     const rated = new Set(RATINGS.map(x => x.name)), missing = STUDENTS.filter(s => !rated.has(s.name));
     const state = !cfg.on ? ["متوقف", ""] : live ? ["ظاهر للمتدربين الآن", "up"] : cfg.from ? ["مجدول: يظهر " + fmtShort(new Date(cfg.from + "T12:00:00")), ""] : ["لا أسئلة ظاهرة", ""];
-    const row = q => `<div class="rq-ed" data-rid="${esc(q.id || "")}"><input type="text" class="rq-t" maxlength="200" value="${esc(q.t)}" placeholder="نص السؤال"><label class="chk"><input type="checkbox" class="rq-h" ${q.hide ? "checked" : ""}> إخفاء</label><button type="button" class="btn btn-sm btn-del rq-d">حذف</button></div>`;
+    const row = q => `<div class="rq-ed" data-rid="${esc(q.id || "")}"><input type="text" class="rq-t" maxlength="200" value="${esc(q.t)}" placeholder="نص السؤال"><select class="rq-ty" aria-label="نوع السؤال" ${q.id ? "disabled" : ""}><option value="stars">نجوم (1–5)</option><option value="text" ${q.type === "text" ? "selected" : ""}>نص طويل</option></select><label class="chk"><input type="checkbox" class="rq-h" ${q.hide ? "checked" : ""}> إخفاء</label><button type="button" class="btn btn-sm btn-del rq-d">حذف</button></div>`;
     box.innerHTML = `<div class="card rate-ad" style="margin-bottom:18px"><div class="card-top"><div><h3 style="margin:0">${ico("star")} رضا المتدربين عن المعسكر</h3><p class="muted" style="font-size:13.5px;margin:4px 0 0"><span class="badge ${state[1]}">${state[0]}</span> · ${RATINGS.length} من ${STUDENTS.length} قيّموا${cfg.gate ? " · التقييم إلزامي قبل الخدمات" : ""}</p></div>${RATINGS.length ? `<div class="rate-avg"><b class="mono">${fmt1(overall)}</b><small>من 5</small></div>` : ""}</div>
       ${sts.length ? sts.map(({ q, st }) => `<div class="hq"><span class="hq-t">${q.hide ? '<span class="badge">مخفي</span> ' : ""}${esc(q.t)} <small class="muted">· ${st.n} تقييم</small></span><b class="mono">${st.n ? fmt1(st.avg) : "—"}</b><div class="bar"><i data-w="${Math.round(st.avg / 5 * 100)}"></i></div>${st.n ? `<small class="muted rate-dist">${[5, 4, 3, 2, 1].map(k => k + "★ " + st.d[k - 1]).join(" · ")}</small>` : ""}</div>`).join("") : '<p class="muted">لا أسئلة بعد.</p>'}
       ${missing.length && RATINGS.length + missing.length === STUDENTS.length ? `<p class="muted" style="font-size:13px;margin:10px 0 0">لم يقيّموا بعد (${missing.length}): ${esc(missing.map(s => s.name).join("، "))}</p>` : ""}
       <details class="acc" style="margin-top:12px"><summary><b>كل التقييمات والتعليقات (${RATINGS.length})</b></summary><div class="acc-in">
-        ${RATINGS.length ? `<div class="tbl-wrap"><table class="tr rep"><thead><tr><th>المتدرب</th>${qs.map((q, i) => `<th title="${esc(q.t)}">س${i + 1}</th>`).join("")}<th>التعليق</th><th></th></tr></thead><tbody>${RATINGS.slice().reverse().map(x => `<tr class="${x.hidden ? "r-warn" : ""}"><td>${esc(x.name)}<br><small class="muted">${esc(fmtDT(x.at))}</small></td>${qs.map(q => `<td class="mono">${x.a[q.id] ?? "—"}</td>`).join("")}<td style="text-align:start;min-width:160px">${esc(x.comment || "—")}</td><td style="white-space:nowrap"><button class="btn btn-sm" data-rhide="${esc(x.id)}" data-h="${x.hidden ? "" : "1"}">${x.hidden ? "إظهار" : "إخفاء"}</button> <button class="btn btn-sm btn-del" data-rdel="${esc(x.id)}">حذف</button></td></tr>`).join("")}</tbody></table></div><small class="muted">«إخفاء» يستثني التقييم من المتوسطات فقط. «حذف» يزيله نهائيًا${cfg.gate ? "، ويُطلب من المتدرب التقييم من جديد" : ""}.</small>` : '<p class="muted">لا تقييمات بعد.</p>'}</div></details>
+        ${RATINGS.length ? `<div class="tbl-wrap"><table class="tr rep"><thead><tr><th>المتدرب</th>${qs.map((q, i) => `<th title="${esc(q.t)}">س${i + 1}</th>`).join("")}<th>التعليق</th><th></th></tr></thead><tbody>${RATINGS.slice().reverse().map(x => `<tr class="${x.hidden ? "r-warn" : ""}"><td>${esc(x.name)}<br><small class="muted">${esc(fmtDT(x.at))}</small></td>${qs.map(q => q.type === "text" ? `<td style="text-align:start;min-width:240px;white-space:pre-wrap">${esc(x.a[q.id] || "—")}</td>` : `<td class="mono">${esc(x.a[q.id] ?? "—")}</td>`).join("")}<td style="text-align:start;min-width:160px">${esc(x.comment || "—")}</td><td style="white-space:nowrap"><button class="btn btn-sm" data-rhide="${esc(x.id)}" data-h="${x.hidden ? "" : "1"}">${x.hidden ? "إظهار" : "إخفاء"}</button> <button class="btn btn-sm btn-del" data-rdel="${esc(x.id)}">حذف</button></td></tr>`).join("")}</tbody></table></div><small class="muted">«إخفاء» يستثني التقييم من المتوسطات فقط. «حذف» يزيله نهائيًا${cfg.gate ? "، ويُطلب من المتدرب التقييم من جديد" : ""}.</small>` : '<p class="muted">لا تقييمات بعد.</p>'}</div></details>
       <details class="acc"><summary><b>إعدادات التقييم</b> <small class="muted">· الأسئلة وموعد الظهور</small></summary><div class="acc-in">
         <label class="chk"><input type="checkbox" id="rtOn" ${cfg.on ? "checked" : ""}> تفعيل التقييم (يظهر في صفحة الاستفسارات للمتدرب)</label>
         <div class="fld" style="margin-top:10px"><label for="rtFrom">يظهر ابتداءً من تاريخ (اتركيه فارغًا ليظهر فورًا)</label><input type="date" id="rtFrom" value="${esc(cfg.from || "")}"></div>
         <label class="chk"><input type="checkbox" id="rtGate" ${cfg.gate ? "checked" : ""}> إلزامي: لا يستطيع المتدرب الاختبارات ولا المهام ولا المشروع ولا المحتوى/العملي/التسجيل قبل أن يقيّم</label>
         <label class="chk"><input type="checkbox" id="rtCm" ${cfg.comment ? "checked" : ""}> إظهار خانة ملاحظة اختيارية</label>
         <div class="fld" style="margin-top:10px"><label for="rtIntro">نص تمهيدي</label><textarea id="rtIntro" rows="2" maxlength="400">${esc(cfg.intro || "")}</textarea></div>
-        <b>الأسئلة (تقييم بالنجوم من 1 إلى 5)</b><div id="rtQs" style="margin-top:8px">${qs.map(row).join("")}</div>
+        <b>الأسئلة</b> <small class="muted">· اختاري النوع عند إضافة السؤال</small><div id="rtQs" style="margin-top:8px">${qs.map(row).join("")}</div>
         <div class="row-acts"><button type="button" class="btn btn-sm" id="rtAdd">+ سؤال</button><button type="button" class="btn btn-pri btn-sm" id="rtSave">حفظ إعدادات التقييم</button></div>
       </div></details></div>`;
     const bindDel = () => $$(".rq-d", box).forEach(d => d.onclick = () => { if (confirm("حذف هذا السؤال؟ (للإخفاء المؤقت استخدمي «إخفاء»)")) d.closest(".rq-ed").remove(); });
@@ -2068,7 +2069,7 @@
     $("#rtAdd").onclick = () => { $("#rtQs").insertAdjacentHTML("beforeend", row({ id: "", t: "", hide: false })); bindDel(); $$(".rq-t", box).pop().focus(); };
     $("#rtSave").onclick = async e => {
       const rating = { on: $("#rtOn").checked, from: $("#rtFrom").value, gate: $("#rtGate").checked, comment: $("#rtCm").checked, intro: $("#rtIntro").value.trim(),
-        qs: $$(".rq-ed", box).map(r => ({ id: r.dataset.rid, t: $(".rq-t", r).value.trim(), hide: $(".rq-h", r).checked })).filter(q => q.t) };
+        qs: $$(".rq-ed", box).map(r => ({ id: r.dataset.rid, t: $(".rq-t", r).value.trim(), hide: $(".rq-h", r).checked, type: $(".rq-ty", r).value })).filter(q => q.t) };
       if (!rating.qs.length) return toast("أضيفي سؤالًا واحدًا على الأقل");
       if (!API()) return toast("حفظ التقييم يحتاج ربط السيرفر");
       e.target.disabled = true; let r; try { r = await api("saveRating", { rating }); } catch (x) { r = { ok: false }; }
