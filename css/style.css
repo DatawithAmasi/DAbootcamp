@@ -1285,3 +1285,4 @@ table.inter td.pct{font-family:var(--mono);font-weight:600}
 .cert-note{margin:10px 0 0;font-size:12.5px;line-height:1.8}
 .cert-note a{text-decoration:underline}
 .cert-img{display:block;width:100%;height:auto;border-radius:10px;margin:10px 0}
+.rq-text{width:100%;resize:vertical}
